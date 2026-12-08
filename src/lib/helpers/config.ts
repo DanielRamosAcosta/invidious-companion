@@ -138,6 +138,32 @@ export const ConfigSchema = z.object({
 
 export type Config = z.infer<typeof ConfigSchema>;
 
+const REDACTED = "***";
+
+const redact = (value: string) => value ? REDACTED : value;
+
+export function redactConfig(config: Config): Config {
+    return {
+        ...config,
+        server: {
+            ...config.server,
+            secret_key: redact(config.server.secret_key),
+        },
+        networking: {
+            ...config.networking,
+            // Only mask the credentials (user:password@) of the proxy URL.
+            proxy: config.networking.proxy?.replace(
+                /\/\/[^/@]+@/,
+                `//${REDACTED}@`,
+            ) ?? null,
+        },
+        youtube_session: {
+            ...config.youtube_session,
+            cookies: redact(config.youtube_session.cookies),
+        },
+    };
+}
+
 export async function parseConfig() {
     const configFileName = Deno.env.get("CONFIG_FILE") || "config/config.toml";
     const configFileContents = await Deno.readTextFile(configFileName).catch(
@@ -155,7 +181,7 @@ export async function parseConfig() {
         const rawConfig = configFileContents ? parse(configFileContents) : {};
         const validatedConfig = ConfigSchema.parse(rawConfig);
 
-        console.log("Loaded Configuration", validatedConfig);
+        console.log("Loaded Configuration", redactConfig(validatedConfig));
 
         return validatedConfig;
     } catch (err) {
